@@ -1,0 +1,6 @@
+services:
+  analise-ia:
+    environment:
+      SOURCE_DB_PATH: /integracao/integracao.db
+    volumes:
+      - ../integracao_vcom_cobmais:/integracao:ro
