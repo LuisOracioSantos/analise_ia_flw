@@ -142,6 +142,7 @@ def test_model_pipeline_privacy_cache_and_results(client, native_headers, provid
         "tabulation_errors": 0,
         "summary_errors": 0,
         "summaries": 0,
+        "missing_classification_criteria": 0,
     }
     home = client.get("/api/analyses", headers=native_headers).json()
     assert home["total"] == 1
@@ -238,7 +239,7 @@ def test_unsupported_and_empty_conversation_make_no_call(client, native_headers)
     client.put(
         f"/api/companies/1/classifications/{label}",
         headers=native_headers,
-        json={"name": "Acordo", "is_default": True},
+        json={"name": "Acordo", "description": "Acordo confirmado.", "is_default": True},
     )
     result = client.post(base + "/process", headers=native_headers, json={})
     assert result.status_code == 200 and result.json()["decision"]["provider"] == "local"
@@ -309,7 +310,11 @@ def test_default_classification_is_unique_per_company_and_used_for_uncertain_ans
     fallback = client.post(
         path,
         headers=native_headers,
-        json={"name": "Revisão geral", "is_default": True},
+        json={
+            "name": "Revisão geral",
+            "description": "Caso sem evidência suficiente.",
+            "is_default": True,
+        },
     )
     assert fallback.status_code == 201, fallback.text
     fallback_id = fallback.json()["id"]
@@ -332,7 +337,7 @@ def test_default_classification_is_unique_per_company_and_used_for_uncertain_ans
     switched = client.put(
         f"{path}/{first}",
         headers=native_headers,
-        json={"name": "Acordo", "is_default": True},
+        json={"name": "Acordo", "description": "Acordo confirmado.", "is_default": True},
     )
     assert switched.status_code == 200, switched.text
     items = client.get(path, headers=native_headers).json()["items"]
@@ -369,7 +374,7 @@ def test_short_or_one_sided_conversation_uses_default_without_calling_ai(client,
     client.put(
         base + f"/classifications/{label}",
         headers=native_headers,
-        json={"name": "Acordo", "is_default": True},
+        json={"name": "Acordo", "description": "Acordo confirmado.", "is_default": True},
     )
     result = client.post(path, headers=native_headers, json={})
     assert result.status_code == 200, result.text
@@ -410,7 +415,7 @@ def test_ai_is_used_only_above_configured_interaction_limit(client, native_heade
     client.put(
         base + f"/classifications/{label}",
         headers=native_headers,
-        json={"name": "Acordo", "is_default": True},
+        json={"name": "Acordo", "description": "Acordo confirmado.", "is_default": True},
     )
     calls = mock(client, "openai", label)
     client.app.state.collection_repository.save(
@@ -541,7 +546,7 @@ def test_content_and_active_company_options_are_automatic(client, native_headers
     disabled = client.post(
         "/api/companies/1/classifications",
         headers=native_headers,
-        json={"name": "Inativa", "active": False},
+        json={"name": "Inativa", "description": "Critério arquivado.", "active": False},
     ).json()["id"]
     foreign = client.post(
         "/api/companies/2/classifications", headers=native_headers, json={"name": "Outra empresa"}
@@ -724,3 +729,29 @@ def test_summary_after_classification_uses_complete_paginated_history(
         ["conversation_summary"] if expected else []
     )
     assert pages == ([] if history_complete else [1, 2])
+
+
+def test_missing_criteria_blocks_tabulation_until_completed(client, native_headers):
+    label_id, conversation_id, _ = prepare(client, native_headers)
+    root = "/api/companies/1"
+    response = client.post(
+        root + "/classifications", headers=native_headers, json={"name": "Pendente"}
+    )
+    assert response.status_code == 201
+    pending = response.json()["id"]
+    calls = mock(client, "openai", label_id)
+    path = f"{root}/collection/conversations/{conversation_id}/process"
+    blocked = client.post(path, headers=native_headers, json={})
+    assert blocked.status_code == 409 and "critérios" in blocked.json()["message"]
+    assert not calls
+    metrics = client.get(root + "/collection/metrics", headers=native_headers).json()
+    assert metrics["missing_classification_criteria"] == 1
+    assert metrics["tabulation_errors"] == 0
+    response = client.put(
+        f"{root}/classifications/{pending}",
+        headers=native_headers,
+        json={"name": "Pendente", "description": "O cliente pediu retorno."},
+    )
+    assert response.status_code == 200
+    assert client.post(path, headers=native_headers, json={}).status_code == 200
+    assert len(calls) == 1

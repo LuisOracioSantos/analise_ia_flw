@@ -237,8 +237,7 @@ export function Collection({
                 disabled={
                   !collecting &&
                   (anyBusy ||
-                    !selectedCompany?.ativo ||
-                    !selectedCompany.flw_token_configurado)
+                    !selectedCompany?.flw_token_configurado)
                 }
               >
                 <Download size={17} aria-hidden="true" />

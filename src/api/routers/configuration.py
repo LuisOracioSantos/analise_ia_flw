@@ -2,12 +2,17 @@ import asyncio
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import SecretStr
 from sqlalchemy import select
 
 from src.ai.providers import ProviderService
 from src.api.routers.auth import require_admin, require_local_admin, require_user
+from src.core.config import Settings
 from src.core.errors import AppError
 from src.models.tables import integrator_companies
+from src.repositories.collection import CollectionRepository
+from src.repositories.company_deletion import delete_company
+from src.repositories.hub_companies import hub_company_snapshot, search_hub_companies
 from src.repositories.native import NativeRepository
 from src.repositories.settings import SettingsRepository
 from src.repositories.source import SourceRepository
@@ -23,6 +28,7 @@ from src.schemas.settings import (
     TestResult,
 )
 from src.services.auth import AuthService, hash_password
+from src.services.hub_registration import register_hub_company
 from src.services.integrator_import import IntegratorImport
 
 
@@ -97,6 +103,7 @@ async def test_provider(provider: Provider, request: Request) -> TestResult:
 def source(request: Request) -> SourceStatus:
     primary = cast(NativeRepository, request.app.state.native_repository).status()
     source = cast(SourceRepository | None, request.app.state.source_repository)
+    primary.hub_configured = cast(Settings, request.app.state.settings).hub_database_url is not None
     primary.integrator_configured = source is not None
     if source is not None:
         secondary = source.status()
@@ -205,6 +212,15 @@ def create_company(
     )
 
 
+@router.delete(
+    "/companies/{company_id}", status_code=204, dependencies=[Depends(require_local_admin)]
+)
+def remove_company(company_id: int, request: Request) -> Response:
+    repository = cast(CollectionRepository, request.app.state.collection_repository)
+    delete_company(repository, company_id)
+    return Response(status_code=204)
+
+
 @router.post("/users", status_code=201)
 def create_user(
     value: UserCreate, request: Request, user: Annotated[User, Depends(require_admin)]
@@ -228,6 +244,37 @@ def integrator(request: Request) -> SourceRepository:
     if source is None:
         raise AppError("A conexão ao SQLite do integrador não está configurada.", 409)
     return source
+
+
+@router.get("/hub/companies", response_model=Page, dependencies=[Depends(require_admin)])
+def list_hub_companies(
+    request: Request,
+    page: Annotated[int, Query(ge=1, le=100000)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 20,
+    search: Annotated[str, Query(max_length=100)] = "",
+) -> Page:
+    return search_hub_companies(hub_url(request), page, size, search)
+
+
+def hub_url(request: Request) -> SecretStr:
+    url = cast(Settings, request.app.state.settings).hub_database_url
+    if url is None:
+        raise AppError(
+            "Configure HUB_DATABASE_URL para consultar as empresas do Hub Integrador.", 409
+        )
+    return url
+
+
+@router.get("/hub/companies/{company_id}/tabulacoes", dependencies=[Depends(require_admin)])
+def hub_tabulations(company_id: int, request: Request) -> dict[str, object]:
+    _, rows = hub_company_snapshot(hub_url(request), company_id)
+    return {"items": rows}
+
+
+@router.post("/hub/companies/{company_id}/register", dependencies=[Depends(require_local_admin)])
+def register_company_from_hub(company_id: int, request: Request) -> dict[str, int]:
+    repository = cast(SettingsRepository, request.app.state.provider_repository)
+    return register_hub_company(hub_url(request), repository, company_id)
 
 
 @router.get("/integrator/companies", response_model=Page, dependencies=[Depends(require_admin)])

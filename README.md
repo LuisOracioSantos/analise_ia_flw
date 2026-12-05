@@ -68,7 +68,7 @@ Para desligar o conector:
 .venv/bin/python scripts/configurar.py --sem-integrador
 ```
 
-O PostgreSQL e seus dados permanecem intactos. A aba **Banco de origem** mostra a situação do PostgreSQL e, separadamente, a do SQLite. Administradores podem consultar empresas do integrador por essa aba.
+O PostgreSQL e seus dados permanecem intactos. A aba **Integrador** mostra a situação do PostgreSQL e, separadamente, a do SQLite. Administradores podem consultar empresas do integrador por essa aba.
 
 O SQLite usa URI `mode=ro` e `PRAGMA query_only=ON`. Um arquivo ativo em WAL deve ser lido junto de seus arquivos `-wal` e `-shm`, sem copiar apenas o `.db`. A aplicação não executa migrações, consertos ou gravações no integrador.
 
@@ -162,7 +162,7 @@ A senha aleatória é salva em `INITIAL_ADMIN_PASSWORD` no `.env` com permissão
 
 ## Importar empresas e configurações do integrador
 
-Em **Banco de origem → SQLite do integrador**, entre com um administrador local e clique em **Importar empresas e configurações**. O botão faz uma importação explícita de todas as empresas cadastradas na origem, incluindo as inativas:
+Em **Integrador → SQLite do integrador**, entre com um administrador local e clique em **Importar empresas e configurações**. O botão faz uma importação explícita de todas as empresas cadastradas na origem, incluindo as inativas:
 
 - Empresas, conta/token FLW e regras de tabulação automática.
 - Adapters CRM, configurações e segredos, com proteção criptográfica no PostgreSQL.
@@ -223,3 +223,22 @@ Em **Provedores de IA → Content da IA por empresa**, escolha a empresa e preen
 Não é necessário copiar as classificações para o content: cada análise monta o conteúdo com `content`, `classifications` (IDs, nomes e critérios ativos) e `messages`. O backend consulta todas as opções ativas da empresa. Campos pessoais reconhecidos são mascarados antes do envio.
 
 O contexto é criptografado em `company_ai_context` (migração 006) e isolado por empresa. Alterar o contexto invalida o cache da análise. Instruções existentes permanecem preservadas; clientes antigos que não enviam `content` não apagam o contexto salvo.
+
+## Consultar empresas no PostgreSQL do Hub Integrador
+
+Configure `HUB_DATABASE_URL` no `.env` com uma URI no formato
+`postgresql://usuario_leitura:senha@integracao-vcom-cobmais-postgres:5432/integracao`.
+Use um usuário com permissão de leitura nas tabelas `empresas`, `crms` e `tabulacoes_mapeamento`.
+O endereço e o nome do banco devem corresponder ao ambiente do integrador.
+
+Com o Hub ativo e sua rede Docker criada, suba o Analise IA FLW com:
+
+```sh
+docker compose -f compose.yaml -f compose.hub.yaml up -d --build
+```
+
+Como administrador, abra **Integrador**. Busque a empresa por nome ou slug e
+clique em **Consultar** para ver suas tabulações. A lista inclui empresas ativas
+e inativas. Um administrador local pode usar **Cadastrar no Analise IA FLW**
+para copiar a empresa selecionada e as tabulações ainda ausentes. O token FLW
+é criptografado no destino e não é exibido. O Hub permanece em somente leitura.

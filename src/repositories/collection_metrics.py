@@ -6,6 +6,7 @@ from src.core.errors import AppError
 from src.models.tables import conversas, mensagens
 from src.models.tables import conversation_decisions as decisions
 from src.models.tables import conversation_summary_jobs as jobs
+from src.repositories.classification import missing_criteria_count
 from src.repositories.collection import CollectionRepository
 from src.schemas.classification import Decision
 from src.schemas.collection import CollectionMetrics
@@ -70,6 +71,9 @@ def collection_metrics(repository: CollectionRepository, company_id: int) -> Col
     )
     query = select(
         *decision_counts.c,
+        missing_criteria_count(company_id)
+        .scalar_subquery()
+        .label("missing_classification_criteria"),
         select(func.count())
         .select_from(conversas.join(mensagens, mensagens.c.conversa_id == conversas.c.id))
         .where(company)

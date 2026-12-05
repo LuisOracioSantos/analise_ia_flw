@@ -1,0 +1,10 @@
+services:
+  analise-ia:
+    networks:
+      - default
+      - hub
+
+networks:
+  hub:
+    external: true
+    name: integracao_vcom_cobmais_network

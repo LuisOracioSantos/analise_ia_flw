@@ -619,3 +619,27 @@ def test_company_providers_preserve_legacy_and_isolate_changes(pg_settings):
         assert client.delete(first + "/openai", headers=headers).status_code == 204
         assert client.get(first, headers=headers).json()[0]["has_api_key"] is False
         assert client.get(second, headers=headers).json()[0]["has_api_key"] is True
+
+
+def test_postgres_company_deletion_removes_linked_crm_and_work_lease(pg_settings):
+    from src.models.tables import company_work_leases, crms, empresas
+
+    with TestClient(create_app(pg_settings)) as client:
+        headers = auth(client)
+        database = client.app.state.database
+        with database.connection() as db:
+            company_id = db.execute(
+                empresas.insert()
+                .values(nome="Empresa teste", slug="empresa-teste")
+                .returning(empresas.c.id)
+            ).scalar_one()
+            crm_id = db.execute(
+                crms.insert().values(empresa_id=company_id, tipo="2bfree").returning(crms.c.id)
+            ).scalar_one()
+            db.execute(empresas.update().where(empresas.c.id == company_id).values(crm_id=crm_id))
+        path = f"/api/companies/{company_id}"
+        assert client.delete(path, headers=headers).status_code == 204
+        with database.connection() as db:
+            assert db.execute(select(empresas.c.id)).first() is None
+            assert db.execute(select(crms.c.id)).first() is None
+            assert db.execute(select(company_work_leases.c.company_id)).first() is None

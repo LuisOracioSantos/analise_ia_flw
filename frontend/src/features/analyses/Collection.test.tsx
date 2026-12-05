@@ -6,7 +6,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-function mockApi(failed = 0) {
+function mockApi(failed = 0, missingCriteria = 0) {
   const mock = vi.fn(async (url: string, init?: RequestInit) => {
     let value: unknown;
     if (url.startsWith("/api/companies?"))
@@ -30,6 +30,7 @@ function mockApi(failed = 0) {
         tabulation_errors: 4,
         summary_errors: 5,
         summaries: 6,
+        missing_classification_criteria: missingCriteria,
       };
     else if (url.endsWith("/today"))
       value = {
@@ -49,7 +50,7 @@ function mockApi(failed = 0) {
   vi.stubGlobal("fetch", mock);
   return mock;
 }
-it("coleta apenas sob comando e usa a configuração da empresa", async () => {
+it("permite coleta manual de empresa inativa com token FLW", async () => {
   const mock = mockApi();
   render(
     <Collection
@@ -60,7 +61,7 @@ it("coleta apenas sob comando e usa a configuração da empresa", async () => {
         slug: "empresa-teste",
         flw_company_id: "test-company",
         crm_tipo: null,
-        ativo: 1,
+        ativo: 0,
         flw_token_configurado: 1,
       }}
     />,
@@ -237,4 +238,26 @@ it("permite aplicar a regra local também a conversas sem mensagens", async () =
   expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/process"))).toBe(
     true,
   );
+});
+
+it("avisa na tela principal quando faltam critérios de classificação", async () => {
+  const mock = mockApi(0, 2);
+  render(
+    <Collection
+      token="synthetic"
+      selectedCompany={{
+        id: 1,
+        nome: "Empresa teste",
+        slug: "empresa-teste",
+        flw_company_id: "test-company",
+        crm_tipo: null,
+        ativo: 1,
+        flw_token_configurado: 1,
+      }}
+    />,
+  );
+  const notice = await screen.findByText(/Tabulação bloqueada/);
+  expect(notice.textContent).toContain("Descrição e critérios");
+  expect(notice.textContent).toContain("2.");
+  expect(mock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
 });

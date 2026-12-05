@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from cryptography.fernet import InvalidToken
 from pydantic import ValidationError
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import Select, func, insert, select, update
 
 from src.core.errors import AppError
 from src.models.tables import (
@@ -31,6 +31,26 @@ from src.schemas.classification import (
     Decision,
 )
 from src.services.auth import LOCAL_SOURCE_ID
+
+CRITERIA_REQUIRED = (
+    "Preencha a descrição e os critérios de todas as classificações da empresa "
+    "antes de iniciar a tabulação."
+)
+
+
+def missing_criteria_count(company_id: int) -> Select[tuple[int]]:
+    description = labels.c.description
+    return (
+        select(func.count())
+        .select_from(labels)
+        .where(
+            labels.c.company_id == company_id,
+            func.trim(
+                func.replace(func.replace(func.replace(description, "\t", ""), "\n", ""), "\r", "")
+            )
+            == "",
+        )
+    )
 
 
 class ClassificationRepository:
@@ -221,6 +241,11 @@ class ClassificationRepository:
             size=size,
             has_next=page * size < total,
         )
+
+    def require_criteria(self, company_id: int) -> None:
+        with self.database.connection() as db:
+            if db.execute(missing_criteria_count(company_id)).scalar_one():
+                raise AppError(CRITERIA_REQUIRED, 409)
 
     def active(self, company_id: int) -> list[ClassificationView]:
         with self.database.connection() as db:

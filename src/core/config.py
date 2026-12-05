@@ -18,11 +18,17 @@ class Settings(BaseSettings):
     database_url: SecretStr
     auth_mode: Literal["local", "integrador"] = "local"
     encryption_key: SecretStr
+    hub_database_url: SecretStr | None = None
     source_db_path: Path | None = None
     standalone_db_path: Path = ROOT / "data" / "cadastros.db"
     initial_admin_username: str = "admin"
     initial_admin_password: SecretStr | None = None
     app_db_path: Path = ROOT / "data" / "analise_ia.db"
+
+    @field_validator("hub_database_url", mode="before")
+    @classmethod
+    def empty_hub_url(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("database_url")
     @classmethod

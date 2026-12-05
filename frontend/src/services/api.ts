@@ -8,6 +8,7 @@ export interface ProviderConfig {
 }
 export interface SourceStatus {
   backend?: string;
+  hub_configured?: boolean;
   integrator_configured?: boolean;
   integrator_connected?: boolean;
   integrator_message?: string | null;

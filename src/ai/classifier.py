@@ -31,6 +31,7 @@ class ConversationClassifier:
         self, company_id: int, conversation_id: int, reprocess: bool, request_id: str
     ) -> ProcessResult:
         async with self.repository.collection.collecting_async(company_id):
+            await asyncio.to_thread(self.repository.require_criteria, company_id)
             try:
                 async with asyncio.timeout(190):
                     result = await self._process(company_id, conversation_id, reprocess, request_id)

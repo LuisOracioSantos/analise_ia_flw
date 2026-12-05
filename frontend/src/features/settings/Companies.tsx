@@ -1,7 +1,7 @@
 import { CompanyProviders } from "./CompanyProviders";
 import { Classifications } from "../classifications/Classifications";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Search, Plus } from "lucide-react";
+import { ArrowLeft, Search, Plus, Plug, Workflow } from "lucide-react";
 import {
   api,
   message,
@@ -19,16 +19,20 @@ export function Companies({
   canCreate = false,
   apiBase = "/companies",
   initialCompany = null,
+  onSelectCompany,
   onCompaniesChanged,
 }: {
   token: string;
   standalone?: boolean;
   canCreate?: boolean;
   apiBase?: string;
+  onSelectCompany?: (company: Company) => void;
   initialCompany?: number | null;
   onCompaniesChanged?: () => void;
 }) {
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<number | null>(null);
+  const [deletionError, setDeletionError] = useState("");
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -66,6 +70,25 @@ export function Companies({
       current = false;
     };
   }, [page, query, token, retry, apiBase]);
+  async function removeCompany(company: Company) {
+    if (!window.confirm(
+      `Excluir permanentemente ${company.nome} e todos os registros dela no Analise IA FLW? Esta ação é irreversível.`,
+    )) return;
+    setDeleting(company.id);
+    setDeletionError("");
+    setNotice("");
+    try {
+      await api<void>(`/companies/${company.id}`, token, { method: "DELETE" });
+      setNotice(`Empresa ${company.nome} excluída.`);
+      setPage(1);
+      setRetry((value) => value + 1);
+      onCompaniesChanged?.();
+    } catch (cause) {
+      setDeletionError(message(cause));
+    } finally {
+      setDeleting(null);
+    }
+  }
   if (selected !== null)
     return (
       <CompanyView
@@ -117,6 +140,7 @@ export function Companies({
           }}
         />
       )}
+      {deletionError && <p className="feedback error" role="alert">{deletionError}</p>}
       {notice && (
         <p className="feedback" role="status">
           {notice}
@@ -194,10 +218,20 @@ export function Companies({
                       <button
                         className="secondary"
                         aria-label={`Consultar ${company.nome}`}
-                        onClick={() => setSelected(company.id)}
+                        onClick={() => onSelectCompany ? onSelectCompany(company) : setSelected(company.id)}
                       >
                         Consultar
                       </button>
+                      {canCreate && apiBase === "/companies" && (
+                        <button
+                          className="text-button danger"
+                          aria-label={`Excluir ${company.nome}`}
+                          disabled={deleting !== null}
+                          onClick={() => void removeCompany(company)}
+                        >
+                          {deleting === company.id ? "Excluindo…" : "Excluir"}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -268,16 +302,18 @@ function CompanyView({
   };
   return (
     <div className="company-detail-page">
-      <button className="text-button back" onClick={onBack}>
-        <ArrowLeft size={16} />
-        Voltar às empresas
-      </button>
-      <div className="section-title">
-        <h1>{company?.nome ?? "Configurações da empresa"}</h1>
-        {apiBase !== "/companies" && (
-          <span className="status">Somente leitura</span>
-        )}
-      </div>
+      <header className="company-settings-header">
+        <button className="text-button" onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          Voltar às empresas
+        </button>
+        <div className="section-title">
+          <h1>{company?.nome ?? "Configurações da empresa"}</h1>
+          {apiBase !== "/companies" && (
+            <span className="status">Somente leitura</span>
+          )}
+        </div>
+      </header>
       {error && (
         <p className="feedback error" role="alert">
           {error}
@@ -292,7 +328,7 @@ function CompanyView({
           <div className="source-section company-connections">
             <section className="detail-section company-integration-section">
               <div className="company-connection-heading">
-                <h2>Integração FLW</h2>
+                <h2><Workflow size={19} aria-hidden="true" /> Integração FLW</h2>
                 <span
                   className={`status${company.flw_token_configurado ? " good" : ""}`}
                 >
@@ -341,7 +377,9 @@ function CompanyView({
               </dl>
             </section>
             <section className="detail-section company-crm-section">
-              <h2>Integração CRM</h2>
+              <div className="company-connection-heading">
+                <h2><Plug size={19} aria-hidden="true" /> Integração CRM</h2>
+              </div>
               {company.crm ? (
                 <>
                   <p>
@@ -369,11 +407,11 @@ function CompanyView({
         </div>
       )}
       {company && canConfigureAi && (
-        <section aria-labelledby="company-mappings-heading">
+        <section className="company-ai-configuration" aria-labelledby="company-mappings-heading">
           <div className="section-title compact-title">
-            <h2 id="company-mappings-heading">Mapeamentos CRM</h2>
+            <h2 id="company-mappings-heading">Classificação e IA</h2>
           </div>
-          <div className="tabs" aria-label="Mapeamentos">
+          <div className="tabs" role="group" aria-label="Configurações de classificação e IA">
             {(
               [
                 ["labels", "Classificações"],

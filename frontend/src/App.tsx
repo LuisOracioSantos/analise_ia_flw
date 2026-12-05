@@ -1,3 +1,4 @@
+import { HubCompanies } from "./features/settings/HubCompanies";
 import { useEffect, useState } from "react";
 import {
   Building2,
@@ -7,7 +8,6 @@ import {
   LogOut,
   RefreshCw,
   ShieldCheck,
-  Settings2,
 } from "lucide-react";
 import {
   api,
@@ -210,9 +210,7 @@ export function App() {
       <main className="login-page">
         <div className="login-intro">
           <div className="brand">
-            <span className="brand-symbol">
-              <Settings2 size={22} />
-            </span>
+            <img className="brand-symbol" src="/logo-intermedius.png" alt="" />
             Análise IA <span className="brand-divider">/</span> FLW
           </div>
           <h1>
@@ -321,15 +319,13 @@ export function App() {
       Icon: MessagesSquare,
     },
     { id: "companies" as const, label: "Empresas", Icon: Building2 },
-    { id: "source" as const, label: "Banco de origem", Icon: Database },
+    { id: "source" as const, label: "Integrador", Icon: Database },
   ];
   return (
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-symbol">
-            <Settings2 size={22} />
-          </span>
+          <img className="brand-symbol" src="/logo-intermedius.png" alt="" />
           <span>
             Análise IA<small>FLW · Intermedius</small>
           </span>
@@ -397,7 +393,7 @@ export function App() {
           </div>
         </header>
         <main
-          className={`content ${tab === "collection" || tab === "companies" ? "content-wide" : ""}`}
+          className="content content-wide"
           id="main-content"
         >
           {companyError && (
@@ -428,8 +424,8 @@ export function App() {
           )}
           {tab === "source" && (
             <>
-              <div className="section-title">
-                <h1>Banco de origem</h1>
+              {!source?.hub_configured && <div className="section-title">
+                <h1>Integrador</h1>
                 <button
                   className="secondary"
                   disabled={loading}
@@ -438,7 +434,7 @@ export function App() {
                   <RefreshCw size={16} />
                   Verificar conexão
                 </button>
-              </div>
+              </div>}
               {loading ? (
                 <p role="status">Verificando banco…</p>
               ) : error ? (
@@ -446,7 +442,10 @@ export function App() {
                   {error}
                 </p>
               ) : (
-                source && (
+                source?.hub_configured ? (
+                  <HubCompanies token={token} canRegister={user?.origem === "local"}
+                    onRegistered={() => setCompanyRevision((value) => value + 1)} />
+                ) : source && (
                   <section className="source-section">
                     <div className="source-title">
                       <Database size={26} />

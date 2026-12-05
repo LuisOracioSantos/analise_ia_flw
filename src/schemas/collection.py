@@ -87,6 +87,7 @@ class ConversationDetail(BaseModel):
 
 
 class CollectionMetrics(BaseModel):
+    missing_classification_criteria: int = 0
     messages: int
     ai_tabulations: int
     default_tabulations: int

@@ -38,6 +38,7 @@ class TestResult(BaseModel):
 
 class SourceStatus(BaseModel):
     backend: str = "sqlite"
+    hub_configured: bool = False
     integrator_configured: bool = False
     integrator_connected: bool = False
     integrator_message: str | None = None

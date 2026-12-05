@@ -196,11 +196,11 @@ class FlwCollection:
         raise AppError("A conversa excedeu o limite de coleta integral do resumo.", 422)
 
     async def collect(
-        self, company_id: int, page: int, day: date | None, request_id: str
+        self, company_id: int, page: int, day: date | None, request_id: str, *, manual: bool = False
     ) -> CollectionResult:
         try:
             async with asyncio.timeout(50):
-                return await self._collect(company_id, page, day, request_id)
+                return await self._collect(company_id, page, day, request_id, manual=manual)
         except TimeoutError:
             raise AppError(
                 "A página excedeu o tempo de coleta. Repita para recuperar as conversas restantes; as já salvas serão preservadas.",
@@ -208,7 +208,7 @@ class FlwCollection:
             ) from None
 
     async def _collect(
-        self, company_id: int, page: int, day: date | None, request_id: str
+        self, company_id: int, page: int, day: date | None, request_id: str, *, manual: bool = False
     ) -> CollectionResult:
         today = datetime.now(BRASILIA).date()
         selected = day or today
@@ -219,7 +219,7 @@ class FlwCollection:
         end = datetime.combine(selected + timedelta(days=1), day_time.min, BRASILIA).astimezone(UTC)
         async with self.repository.collecting_async(company_id):
             company = await asyncio.to_thread(self.native.company, company_id)
-            if not company["ativo"]:
+            if not manual and not company["ativo"]:
                 raise AppError("Ative a empresa antes de recuperar as conversas.", 409)
             connection = await asyncio.to_thread(self.native.runtime_connection, company_id)
             if connection.flw_token is None:

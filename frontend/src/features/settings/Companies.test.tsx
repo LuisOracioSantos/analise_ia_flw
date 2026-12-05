@@ -115,11 +115,30 @@ it("mostra a regra de uso da IA nos detalhes da empresa local", async () => {
   expect(
     await screen.findByDisplayValue("Instruções da empresa A"),
   ).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Mapeamentos CRM" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Classificação e IA" })).toBeTruthy();
   expect(
     screen.getByRole("heading", { name: "Resumo da conversa de WhatsApp" }),
   ).toBeTruthy();
   expect(
     screen.queryByRole("heading", { name: "Classificações por empresa" }),
   ).toBeNull();
+});
+
+it("pede confirmação para excluir e cancelar não envia DELETE", async () => {
+  const mock = vi.fn(async (_url: string, _init?: RequestInit) =>
+    new Response(JSON.stringify({
+      items: [{ id: 7, nome: "Empresa de teste", slug: "empresa-teste", ativo: 1 }],
+      total: 1,
+      has_next: false,
+    })),
+  );
+  vi.stubGlobal("fetch", mock);
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  const { rerender } = render(<Companies token="synthetic" standalone canCreate />);
+  await userEvent.click(await screen.findByRole("button", { name: "Excluir Empresa de teste" }));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Excluir permanentemente Empresa de teste"));
+  expect(mock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+  rerender(<Companies token="synthetic" standalone />);
+  expect(screen.queryByRole("button", { name: "Excluir Empresa de teste" })).toBeNull();
 });

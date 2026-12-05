@@ -111,7 +111,7 @@ it("restaura gestor e mostra somente a consulta da própria empresa", async () =
   await userEvent.click(screen.getByRole("button", { name: "Empresas" }));
   await screen.findByRole("heading", { name: "Empresas da aplicação" });
   expect(screen.queryByRole("button", { name: "Provedores de IA" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Banco de origem" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Integrador" })).toBeNull();
   await waitFor(() =>
     expect(
       fetchMock.mock.calls.some(([url]) => url.includes("/companies")),
@@ -282,7 +282,7 @@ it("abre direto na coleta e mantém a importação no banco de origem", async ()
     false,
   );
   await userEvent.click(
-    screen.getByRole("button", { name: "Banco de origem" }),
+    screen.getByRole("button", { name: "Integrador" }),
   );
   await screen.findByRole("button", {
     name: "Importar empresas e configurações",

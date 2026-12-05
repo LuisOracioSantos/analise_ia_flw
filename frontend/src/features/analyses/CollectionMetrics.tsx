@@ -9,7 +9,9 @@ const indicators = [
   ["summary_errors", "Erros em resumos"],
   ["summaries", "Conversas resumidas"],
 ] as const;
-type Metrics = Record<(typeof indicators)[number][0], number>;
+type Metrics = Record<(typeof indicators)[number][0], number> & {
+  missing_classification_criteria: number;
+};
 
 const formatCount = new Intl.NumberFormat("pt-BR");
 
@@ -59,6 +61,13 @@ export function CollectionMetrics({
       {error && (
         <p className="feedback error" role="status">
           {error}
+        </p>
+      )}
+      {!!metrics?.missing_classification_criteria && (
+        <p className="feedback error" role="status">
+          Tabulação bloqueada. Preencha o campo Descrição e critérios das
+          classificações em Empresas → Classificações. Pendências na empresa:{" "}
+          {metrics.missing_classification_criteria}.
         </p>
       )}
       <dl className="collection-metrics">

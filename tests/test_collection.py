@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 from uuid import uuid4
 
@@ -5,6 +6,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select, update
 
+from src.core.errors import AppError
 from src.models.tables import conversas, empresas, mensagens
 from src.schemas.collection import CollectionSettings
 from src.services.flw_collection import BRASILIA, redact
@@ -130,17 +132,26 @@ def test_failed_messages_preserve_previous_sample(client, headers):
         assert db.execute(select(func.count()).select_from(mensagens)).scalar_one() == 1
 
 
-def test_missing_token_and_inactive_do_not_call_flw(client, headers):
+def test_inactive_company_allows_manual_collection_with_token(client, headers):
+    with client.app.state.database.connection() as db:
+        db.execute(update(empresas).where(empresas.c.id == 1).values(ativo=0))
+    calls = transport(client, [])
+    service = client.app.state.collection_service
+    with pytest.raises(AppError, match="Ative a empresa"):
+        asyncio.run(service.collect(1, 1, None, "automatic-test"))
+    assert not calls
+    assert (
+        client.post("/api/companies/1/collection/today", headers=headers, json={}).status_code
+        == 200
+    )
+    assert len(calls) == 1
     with client.app.state.database.connection() as db:
         db.execute(update(empresas).where(empresas.c.id == 1).values(flw_token=None))
     assert (
         client.post("/api/companies/1/collection/today", headers=headers, json={}).status_code
         == 409
     )
-    assert (
-        client.post("/api/companies/2/collection/today", headers=headers, json={}).status_code
-        == 409
-    )
+    assert len(calls) == 1
 
 
 def test_coarse_personal_data_masking():

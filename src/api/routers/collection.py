@@ -96,7 +96,7 @@ async def collect(
     request: Request, company_id: CompanyId, user: Admin, value: CollectionInput
 ) -> CollectionResult:
     return await cast(FlwCollection, request.app.state.collection_service).collect(
-        company_id, value.page, value.day, request.state.request_id
+        company_id, value.page, value.day, request.state.request_id, manual=True
     )
 
 
